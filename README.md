@@ -57,4 +57,4 @@ For weekly passes and aphid arrival at day 30, the corrected robot field had a m
 
 ## Scope
 
-The archived corrected results cover the 12 main scenarios. They do not include a rerun of the earlier walking-rate sensitivity analysis. Figures and seasonal-trajectory data are being prepared for the manuscript.
+The archived corrected results cover the 12 main scenarios. They do not include a rerun of the earlier walking-rate sensitivity analysis. The daily trajectories supporting Figure 4 are provided in `daily_per_replicate.csv`, with means and pointwise 95% confidence intervals in `daily_summary.csv`. These data cover weekly passes and arrival at 30, 45, and 60 days after planting, with 200 replicates per arrival date. Values include the initial state and subsequent end-of-day outcomes. `verification.json` records exact agreement with all five archived final outcomes in both fields for all 600 replicates.
