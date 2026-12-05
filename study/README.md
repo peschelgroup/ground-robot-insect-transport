@@ -22,18 +22,18 @@ The study uses paired Monte Carlo simulations to compare soybean fields with and
 
 ## Reproduce the results
 
-The batch evaluation uses Python 3 and its standard library. The archived results were generated using Python 3.12.14. The graphical simulation additionally requires Tkinter and Pillow, but the batch runner supplies stand-in graphical modules and does not require them.
+Use Python 3.12 for reproduction. The archived results were generated with Python 3.12.14, and the trajectory script checks for exact equality with those results. The batch evaluation uses the Python standard library. The graphical simulation additionally requires Tkinter and Pillow, but the batch runner supplies stand-in graphical modules and does not require them.
 
 Run the verification checks:
 
 ```sh
-python3 run_study.py --check-only
+python3.12 run_study.py --check-only
 ```
 
 Reproduce all 12 scenarios, with 200 replicates per scenario and code version:
 
 ```sh
-python3 run_study.py
+python3.12 run_study.py
 ```
 
 New results are written to `rerun_results/`, preserving the archived results in the repository root. The study crosses aphid arrival at 30, 45, and 60 days after planting with pass intervals of 3, 7, 14, and 28 days. All seasons end at 104 days after planting. Seeds are 1 through 200.
@@ -41,13 +41,13 @@ New results are written to `rerun_results/`, preserving the archived results in 
 To run one corrected-model scenario:
 
 ```sh
-python3 batch_runner.py --sim FieldSimulation_v5_6_corrected.py --runs 200 --seed 1 --arrival-dap 30 --days 7 --out corrected_summary.csv --per-run-csv corrected_runs.csv
+python3.12 batch_runner.py --sim FieldSimulation_v5_6_corrected.py --runs 200 --seed 1 --arrival-dap 30 --days 7 --out corrected_summary.csv --per-run-csv corrected_runs.csv
 ```
 
 To reproduce the weekly-pass trajectories without overwriting the archive:
 
 ```sh
-python3 retain_daily_trajectories.py
+python3.12 retain_daily_trajectories.py
 ```
 
 The script writes to `rerun_daily_results/` and compares its final values against the archived corrected results.
