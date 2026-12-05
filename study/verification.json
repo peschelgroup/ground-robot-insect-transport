@@ -1,0 +1,16 @@
+{
+  "replicates": 600,
+  "endpoint_matches": "All 5 outcomes in both fields match archived corrected results exactly for all 600 replicates.",
+  "sampling": "Initial state at arrival, followed by end-of-biological-day values. Each field retains the original sequence of random draws.",
+  "interval_days": 7,
+  "arrival_days": [
+    30,
+    45,
+    60
+  ],
+  "seed_range": [
+    1,
+    200
+  ],
+  "runtime_seconds": 21.819066286087036
+}
