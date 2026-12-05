@@ -1,177 +1,307 @@
 "use strict";
 
-const ROWS = 6;
-const COLUMNS = 12;
-const field = Array.from({ length: ROWS * COLUMNS }, (_, id) => ({
-  id, row: Math.floor(id / COLUMNS), column: id % COLUMNS,
-}));
-const corridors = { interior: [2, 3], edge: [0, 5], alternating: [0, 2, 4] };
-const colors = {
-  background: "#f2eee1", row: "#dfd4b7", plant: "#8a805f",
-  visit: "#135940", inspect: "#ac5a19", route: "#9bb7a6", robot: "#18372a",
-};
+const ROWS = 10;
+const COLS = 20;
+const SIZE = ROWS * COLS;
+const FINAL_DAY = 104;
+const number = new Intl.NumberFormat("en-US", { maximumFractionDigits: 1 });
 
-function routeFor(name) {
-  return corridors[name].flatMap((row, index) => {
-    const rowSites = field.filter(site => site.row === row);
-    return index % 2 === 0 ? rowSites : rowSites.reverse();
-  });
+const route = Array.from({ length: SIZE }, (_, position) => {
+  const row = Math.floor(position / COLS);
+  const offset = position % COLS;
+  return row * COLS + (row % 2 === 0 ? offset : COLS - 1 - offset);
+});
+const neighbors = new Array(SIZE);
+for (let i = 0; i < SIZE; i++) {
+  const col = i % COLS;
+  neighbors[i] = [
+    col > 0 ? i - 1 : i, col < COLS - 1 ? i + 1 : i,
+    i >= COLS ? i - COLS : i, i < SIZE - COLS ? i + COLS : i,
+  ];
 }
 
-function evenlySpaced(sites, count) {
-  return Array.from({ length: count }, (_, index) =>
-    sites[Math.floor((index + 0.5) * sites.length / count)]);
-}
-
-function inspectionPlan(route, count, priority) {
-  return new Set(evenlySpaced(priority ? route : field, count).map(site => site.id));
-}
-
-const elements = Object.fromEntries([
-  "field", "route", "budget", "budget-value", "plan-description", "reset", "step",
-  "step-label", "play", "speed", "visited-count", "overlap-count", "outside-count", "completed",
-].map(id => [id, document.getElementById(id)]));
-const canvas = elements.field;
-const context = canvas.getContext("2d");
-const choices = [...document.querySelectorAll('input[name="plan"]')];
-let route = routeFor("interior");
-let inspections = new Set();
-let step = 0;
-let animation = null;
-let lastStepTime = null;
-
-function render() {
-  const visited = new Set(route.slice(0, step).map(site => site.id));
-  const overlapping = [...inspections].filter(id => visited.has(id)).length;
-  elements["step-label"].value = "Step " + step + " of " + route.length;
-  elements.step.value = step;
-  elements["visited-count"].textContent = visited.size;
-  elements["overlap-count"].textContent = overlapping;
-  elements["outside-count"].textContent = inspections.size - overlapping;
-  if (!context) return;
-
-  const { width, height } = canvas.getBoundingClientRect();
-  if (!width || !height) return;
-  const pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
-  canvas.width = Math.round(width * pixelRatio);
-  canvas.height = Math.round(height * pixelRatio);
-  context.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
-  const cellWidth = width / (COLUMNS + 1);
-  const cellHeight = height / (ROWS + 1);
-  const mark = Math.min(cellWidth, cellHeight);
-  const position = site => [cellWidth * (site.column + 1), cellHeight * (site.row + 1)];
-  context.fillStyle = colors.background;
-  context.fillRect(0, 0, width, height);
-
-  for (let row = 0; row < ROWS; row++) {
-    context.fillStyle = colors.row;
-    context.fillRect(cellWidth * 0.5, cellHeight * (row + 0.78), width - cellWidth, cellHeight * 0.44);
+function initialField() {
+  const population = new Float64Array(SIZE);
+  for (const [row, col, aphids] of [[2, 4, 55], [2, 5, 30], [3, 4, 20], [6, 13, 65], [6, 14, 38], [7, 13, 24]]) {
+    population[row * COLS + col] = aphids;
   }
+  return population;
+}
 
-  context.beginPath();
-  route.forEach((site, index) => {
-    const [x, y] = position(site);
-    if (index === 0) context.moveTo(x, y);
-    else context.lineTo(x, y);
+function biology(population, day) {
+  const next = new Float64Array(SIZE);
+  population.forEach((count, i) => {
+    const grown = count * (1 + 0.12 * (1 - count / 180) - 0.02);
+    const walkers = grown * (grown >= 126 ? 0.03 : 0.01);
+    const winged = grown >= 144 ? grown * 0.025 : 0;
+    next[i] += grown - walkers - winged;
+    neighbors[i].forEach((target, j) => { next[target] += walkers * (j < 2 ? 1 / 3 : 1 / 6); });
+    next[(i * 37 + day * 19 + 43) % SIZE] += winged;
   });
-  context.strokeStyle = colors.route;
-  context.lineWidth = 2;
-  context.stroke();
+  return next;
+}
 
-  for (const site of field) {
-    const [x, y] = position(site);
-    const isVisited = visited.has(site.id);
-    const isInspected = inspections.has(site.id);
-    const radius = isVisited ? mark * 0.16 : mark * 0.09;
-    context.beginPath();
-    context.arc(x, y, radius, 0, Math.PI * 2);
-    context.fillStyle = isVisited ? colors.visit : colors.plant;
-    context.fill();
-    if (isInspected) {
-      const half = mark * 0.29;
-      context.beginPath();
-      context.moveTo(x, y - half);
-      context.lineTo(x + half, y);
-      context.lineTo(x, y + half);
-      context.lineTo(x - half, y);
-      context.closePath();
-      context.lineWidth = isVisited ? 3 : 2;
-      context.strokeStyle = colors.inspect;
-      context.stroke();
+function robotPass(population, contact, transferDays, day) {
+  let load = 0;
+  for (const i of route) {
+    const count = population[i];
+    if (count >= 1) {
+      const collected = count * 0.08 * contact;
+      population[i] -= collected;
+      load += collected;
+    } else if (load >= 1) {
+      const released = load * 0.55 * contact;
+      population[i] += released;
+      load -= released;
+      if (population[i] >= 1) transferDays[i] = day;
     }
   }
+}
 
-  if (step > 0) {
-    const [x, y] = position(route[step - 1]);
-    context.strokeStyle = colors.robot;
-    context.lineWidth = 2.5;
-    context.strokeRect(x - mark * 0.37, y - mark * 0.37, mark * 0.74, mark * 0.74);
+function metrics(population, pastExposure = 0) {
+  let plants = 0;
+  let aphids = 0;
+  for (const count of population) {
+    if (count >= 1) plants++;
+    aphids += count;
+  }
+  return { plants, aphids, exposure: pastExposure + aphids / SIZE };
+}
+
+function runScenario(arrival, interval) {
+  let control = initialField();
+  let robot = control.slice();
+  let controlExposure = 0;
+  let robotExposure = 0;
+  const transferDays = new Int16Array(SIZE).fill(-1);
+  const passCount = Math.floor((FINAL_DAY - arrival) / interval);
+  const history = [];
+  for (let day = arrival; day <= FINAL_DAY; day++) {
+    const elapsed = day - arrival;
+    const pass = elapsed % interval === 0 && elapsed / interval < passCount;
+    const contact = Math.max(0, Math.min(1, (day - 48) / 24));
+    const beforePass = pass ? robot.slice() : null;
+    if (day > arrival && pass && contact > 0) robotPass(robot, contact, transferDays, day);
+    const controlStats = metrics(control, controlExposure);
+    const robotStats = metrics(robot, robotExposure);
+    history.push({ day, pass, contact, beforePass, control: control.slice(), robot: robot.slice(),
+      transferred: [...transferDays].map(mark => mark === day), controlStats, robotStats });
+    controlExposure = controlStats.exposure;
+    robotExposure = robotStats.exposure;
+    if (day === arrival && pass && contact > 0) robotPass(robot, contact, transferDays, day);
+    if (day < FINAL_DAY) {
+      control = biology(control, day + 1);
+      robot = biology(robot, day + 1);
+    }
+  }
+  return history;
+}
+
+const elements = Object.fromEntries([...document.querySelectorAll("[id]")].map(el => [el.id, el]));
+let history = [];
+let current = 0;
+let passProgress = 1;
+let frame = null;
+let startTime = null;
+const shade = ["#a1a48f", "#e28b28", "#a94725", "#662522"];
+
+function canvasSurface(canvas) {
+  const { width, height } = canvas.getBoundingClientRect();
+  const ctx = canvas.getContext("2d");
+  if (!ctx || !width || !height) return null;
+  const scale = Math.min(window.devicePixelRatio || 1, 2);
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  ctx.setTransform(scale, 0, 0, scale, 0, 0);
+  return { ctx, width, height };
+}
+
+function drawField(canvas, population, path, marks) {
+  const surface = canvasSurface(canvas);
+  if (!surface) return;
+  const { ctx, width, height } = surface;
+  const xStep = width / (COLS + 1);
+  const yStep = height / (ROWS + 1);
+  const size = Math.min(xStep, yStep);
+  const point = i => [xStep * (i % COLS + 1), yStep * (Math.floor(i / COLS) + 1)];
+  ctx.fillStyle = "#f2eee1";
+  ctx.fillRect(0, 0, width, height);
+  ctx.fillStyle = "#ded4b7";
+  for (let row = 1; row <= ROWS; row++) ctx.fillRect(xStep / 2, row * yStep - size * 0.22, width - xStep, size * 0.44);
+  if (path) {
+    const last = Math.floor((SIZE - 1) * passProgress);
+    ctx.beginPath();
+    for (let pos = 0; pos <= last; pos++) {
+      const [x, y] = point(route[pos]);
+      if (pos === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = "#477d9d";
+    ctx.lineWidth = Math.max(1.1, size * 0.1);
+    ctx.stroke();
+    const [x, y] = point(route[last]);
+    ctx.fillStyle = "#173a54";
+    ctx.fillRect(x - size * 0.43, y - size * 0.43, size * 0.86, size * 0.86);
+  }
+  population.forEach((count, i) => {
+    const level = count < 1 ? 0 : count < 25 ? 1 : count < 150 ? 2 : 3;
+    const [x, y] = point(i);
+    ctx.beginPath();
+    ctx.arc(x, y, size * [0.13, 0.23, 0.31, 0.39][level], 0, Math.PI * 2);
+    ctx.fillStyle = shade[level];
+    ctx.fill();
+    if (marks?.[i] && passProgress >= 1) {
+      ctx.strokeStyle = "#173a54";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+  });
+}
+
+function drawTrend() {
+  const surface = canvasSurface(elements.trend);
+  if (!surface) return;
+  const { ctx, width, height } = surface;
+  const left = 31;
+  const right = width - 20;
+  const bottom = height - 22;
+  const top = 12;
+  const max = Math.max(20, Math.ceil(Math.max(...history.map(item => Math.max(item.controlStats.plants, item.robotStats.plants))) / 20) * 20);
+  const x = i => left + i * (right - left) / (history.length - 1);
+  const y = value => bottom - value * (bottom - top) / max;
+  ctx.font = "11px system-ui";
+  ctx.fillStyle = "#4e6357";
+  ctx.strokeStyle = "#d6dfd6";
+  for (const value of [0, max / 2, max]) {
+    ctx.beginPath();
+    ctx.moveTo(left, y(value));
+    ctx.lineTo(right, y(value));
+    ctx.stroke();
+    ctx.fillText(value, 3, y(value) + 4);
+  }
+  ctx.fillText(history[0].day, left, height - 5);
+  ctx.fillText(FINAL_DAY, right - 18, height - 5);
+  ctx.strokeStyle = "#687465";
+  ctx.beginPath();
+  ctx.moveTo(x(current), top);
+  ctx.lineTo(x(current), bottom);
+  ctx.stroke();
+
+  for (const [key, color, dash] of [["controlStats", "#216552", [4, 4]], ["robotStats", "#a94725", []]]) {
+    ctx.beginPath();
+    ctx.setLineDash(dash);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    for (let i = 0; i <= current; i++) {
+      const coord = [x(i), y(history[i][key].plants)];
+      if (i === 0) ctx.moveTo(...coord);
+      else ctx.lineTo(...coord);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath();
+    ctx.arc(x(current), y(history[current][key].plants), 2.8, 0, 2 * Math.PI);
+    ctx.fillStyle = color;
+    ctx.fill();
   }
 }
 
-function pause() {
-  if (animation !== null) window.cancelAnimationFrame(animation);
-  animation = null;
-  lastStepTime = null;
+function render() {
+  const state = history[current];
+  elements.day.value = state.day;
+  elements.day.setAttribute("aria-valuetext", "Day " + state.day + " after planting");
+  elements["day-label"].value = "Day " + state.day + " after planting";
+  elements["pass-label"].textContent = current === 0
+    ? "Aphids arrive. Both fields have the same starting infestation."
+    : state.pass
+      ? (state.contact === 0 ? "Robot pass before canopy contact. Natural dispersal continues in both fields." : "Robot pass through the canopy. Outlined plants indicate new colonies established during this pass.")
+      : "No robot pass today. Aphids grow and spread naturally in both fields.";
+  for (const group of ["control", "robot"]) {
+    for (const key of ["plants", "aphids", "exposure"]) {
+      elements[group + "-" + key].textContent = number.format(state[group + "Stats"][key]);
+    }
+  }
+  const displayedRobot = state.pass && passProgress < 1 ? state.beforePass : state.robot;
+  drawField(elements["control-map"], state.control, false);
+  drawField(elements["robot-map"], displayedRobot, state.pass, state.transferred);
+  drawTrend();
+}
+
+function stopPlayback() {
+  if (frame !== null) cancelAnimationFrame(frame);
+  frame = startTime = null;
+  passProgress = 1;
   elements.play.textContent = "Play";
 }
 
-function updateSettings(restart = false) {
-  pause();
-  route = routeFor(elements.route.value);
-  const count = Number(elements.budget.value);
-  const priority = choices.find(choice => choice.checked).value === "targeted";
-  inspections = inspectionPlan(route, count, priority);
-  elements["budget-value"].value = count;
-  elements["plan-description"].textContent = priority
-    ? "The inspection plan concentrates on locations along the selected route."
-    : "The inspection plan spreads locations across the field, including areas beyond the selected route.";
-  elements.step.max = route.length;
-  step = restart ? 0 : Math.min(step, route.length);
-  elements.completed.textContent = "";
-  render();
+function announce() {
+  const state = history[current];
+  elements.announcement.textContent = "Day " + state.day + ". Control: " + state.controlStats.plants
+    + " infested plants. Robot field: " + state.robotStats.plants + " infested plants.";
 }
 
-function animate(timestamp) {
-  if (lastStepTime === null) lastStepTime = timestamp;
-  if (timestamp - lastStepTime >= 250 / Number(elements.speed.value)) {
-    step++;
-    lastStepTime = timestamp;
+function tick(now) {
+  if (startTime === null) startTime = now;
+  const activePass = history[current].pass;
+  const elapsed = (now - startTime) * Number(elements.speed.value);
+  const duration = activePass ? 760 : 155;
+  if (activePass && passProgress < 1) {
+    passProgress = Math.min(1, elapsed / 570);
     render();
   }
-  if (step >= route.length) {
-    pause();
-    elements.completed.textContent = "Route complete. The final inspection coverage is shown below the map.";
-    return;
+  if (elapsed >= duration) {
+    if (current === history.length - 1) {
+      stopPlayback();
+      render();
+      announce();
+      return;
+    }
+    current++;
+    startTime = now;
+    passProgress = history[current].pass ? 0 : 1;
+    render();
   }
-  animation = window.requestAnimationFrame(animate);
+  frame = requestAnimationFrame(tick);
+}
+
+function applyScenario() {
+  stopPlayback();
+  const arrival = Number(elements.arrival.value);
+  history = runScenario(arrival, Number(elements.interval.value));
+  elements.day.min = arrival;
+  current = 0;
+  render();
+  announce();
 }
 
 elements.play.addEventListener("click", () => {
-  if (animation !== null) {
-    pause();
+  if (frame !== null) {
+    stopPlayback();
+    render();
+    announce();
     return;
   }
-  if (step >= route.length) step = 0;
-  elements.completed.textContent = "";
-  render();
+  if (current === history.length - 1) current = 0;
   elements.play.textContent = "Pause";
-  animation = window.requestAnimationFrame(animate);
-});
-elements.step.addEventListener("input", () => {
-  pause();
-  step = Number(elements.step.value);
+  if (current === 0 && history[0].pass) passProgress = 0;
   render();
+  frame = requestAnimationFrame(tick);
 });
-elements.route.addEventListener("change", () => updateSettings(true));
-elements.budget.addEventListener("input", () => updateSettings());
-choices.forEach(choice => choice.addEventListener("change", () => updateSettings()));
+elements.day.addEventListener("input", () => {
+  stopPlayback();
+  current = Number(elements.day.value) - Number(elements.day.min);
+  render();
+  announce();
+});
+elements.arrival.addEventListener("change", applyScenario);
+elements.interval.addEventListener("change", applyScenario);
 elements.reset.addEventListener("click", () => {
-  elements.route.value = "interior";
-  elements.budget.value = 8;
-  elements.speed.value = 1;
-  choices[0].checked = true;
-  updateSettings(true);
+  elements.arrival.value = "30";
+  elements.interval.value = "7";
+  elements.speed.value = "1";
+  applyScenario();
 });
-new ResizeObserver(render).observe(canvas);
-updateSettings(true);
+
+const observer = new ResizeObserver(render);
+for (const id of ["control-map", "robot-map", "trend"]) observer.observe(elements[id]);
+applyScenario();

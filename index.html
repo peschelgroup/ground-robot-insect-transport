@@ -3,10 +3,10 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="A research companion and interactive crop scouting demonstration from the Peschel Research Group.">
+  <meta name="description" content="A research companion and paired-field aphid dispersal demonstration from the Peschel Research Group.">
   <title>Ground Robots in Agricultural Row Crops | Peschel Research Group</title>
-  <link rel="stylesheet" href="style.css">
-  <script src="demo.js" defer></script>
+  <link rel="stylesheet" href="style.css?v=2">
+  <script src="demo.js?v=2" defer></script>
 </head>
 <body>
   <header class="site-header">
@@ -22,57 +22,70 @@
     </section>
     <section aria-labelledby="demo-heading">
       <div class="section-heading">
-        <h2 id="demo-heading">Interactive field scouting demo</h2>
-        <p>Walk through a set of simulated robot visits and compare how targeted and evenly spaced follow-up inspections cover the same field. The locations and visits are illustrative and do not represent manuscript results.</p>
+        <h2 id="demo-heading">How robot passes can change aphid spread</h2>
+        <p>Both soybean fields start with the same aphids on the same plants. Growth, mortality, and natural dispersal occur in both fields. Scheduled robot passes add a second way for aphids to move in the field on the right.</p>
       </div>
       <div class="workspace">
-        <aside class="controls" aria-label="Demo controls">
-          <div class="panel-title"><h3>Inspection settings</h3><button id="reset" type="button" class="secondary">Reset</button></div>
-          <label for="route">Robot route</label>
-          <select id="route">
-            <option value="interior">Interior rows</option>
-            <option value="edge">Edge rows</option>
-            <option value="alternating">Alternating rows</option>
+        <aside class="controls" aria-label="Simulation settings">
+          <div class="panel-title"><h3>Scenario</h3><button id="reset" type="button" class="secondary">Reset</button></div>
+          <label for="arrival">Aphid arrival</label>
+          <select id="arrival">
+            <option value="30">Day 30 after planting</option>
+            <option value="45">Day 45 after planting</option>
+            <option value="60">Day 60 after planting</option>
           </select>
-          <label for="budget">Follow-up inspections <output id="budget-value" for="budget">8</output></label>
-          <input id="budget" type="range" min="4" max="16" value="8">
-          <fieldset>
-            <legend>Inspection locations</legend>
-            <label><input name="plan" type="radio" value="targeted" checked> Robot-visited locations first</label>
-            <label><input name="plan" type="radio" value="even"> Evenly spaced across the field</label>
-          </fieldset>
-          <p class="help" id="plan-description"></p>
+          <label for="interval">Robot pass interval</label>
+          <select id="interval">
+            <option value="3">Every 3 days</option>
+            <option value="7" selected>Every 7 days</option>
+            <option value="14">Every 14 days</option>
+            <option value="28">Every 28 days</option>
+          </select>
+          <p class="help">Canopy contact starts on day 49 and reaches full contact on day 72. Both fields end on day 104.</p>
         </aside>
         <div class="results">
           <section class="scene" aria-labelledby="scene-title">
-            <div class="panel-title"><h3 id="scene-title">Field map</h3><output id="step-label" for="step"></output></div>
-            <canvas id="field" role="img" aria-label="Field map showing robot visits and follow-up inspection locations" aria-describedby="field-summary">The current field coverage is listed below the map.</canvas>
+            <div class="panel-title"><h3 id="scene-title">Paired field maps</h3><output id="day-label" for="day" aria-live="off"></output></div>
+            <div class="paired-maps">
+              <div><h4>Control · No robot</h4><canvas id="control-map" role="img" aria-label="Aphid distribution in the control field" aria-describedby="comparison-caption">The comparison table gives the current control field counts.</canvas></div>
+              <div><h4>Robot field</h4><canvas id="robot-map" role="img" aria-label="Aphid distribution and robot path in the treatment field" aria-describedby="comparison-caption pass-label">The comparison table gives the current robot field counts.</canvas></div>
+            </div>
+            <ul class="legend" aria-label="Field map legend">
+              <li><span class="key clear"></span> Under 1 aphid</li>
+              <li><span class="key low"></span> 1–24</li>
+              <li><span class="key medium"></span> 25–149</li>
+              <li><span class="key high"></span> 150 or more</li>
+              <li><span class="key robot"></span> Robot path</li>
+            </ul>
+            <p id="pass-label" class="pass-label"></p>
             <div class="playback">
               <button id="play" type="button">Play</button>
-              <input id="step" type="range" min="0" value="0" aria-label="Robot route progress">
+              <input id="day" type="range" max="104" aria-label="Day after planting">
               <label for="speed">Speed</label>
               <select id="speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select>
             </div>
-            <ul class="legend">
-              <li><span class="key visited"></span> Robot visited</li>
-              <li><span class="key inspection"></span> Planned inspection</li>
-              <li><span class="key overlap"></span> Visited and inspected</li>
-            </ul>
+            <p id="announcement" class="visually-hidden" role="status"></p>
           </section>
-          <section class="coverage" aria-labelledby="coverage-title">
-            <h3 id="coverage-title">Coverage at this step</h3>
-            <dl id="field-summary">
-              <div><dt>Robot-visited locations</dt><dd id="visited-count">0</dd></div>
-              <div><dt>Visited locations with an inspection</dt><dd id="overlap-count">0</dd></div>
-              <div><dt>Inspection locations outside the route so far</dt><dd id="outside-count">8</dd></div>
-            </dl>
-            <p id="completed" class="visually-hidden" role="status"></p>
+          <section class="coverage" aria-labelledby="compare-title">
+            <h3 id="compare-title">Compare the fields</h3>
+            <table>
+              <caption id="comparison-caption" class="visually-hidden">Aphid counts for both fields on the selected day. A plant counts as infested at one or more aphids.</caption>
+              <thead><tr><th scope="col">Measure</th><th scope="col">Control</th><th scope="col">Robot</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Infested plants</th><td id="control-plants"></td><td id="robot-plants"></td></tr>
+                <tr><th scope="row">Total aphids</th><td id="control-aphids"></td><td id="robot-aphids"></td></tr>
+                <tr><th scope="row">Mean cumulative aphid-days</th><td id="control-exposure"></td><td id="robot-exposure"></td></tr>
+              </tbody>
+            </table>
+            <h4>Infested plants over time</h4>
+            <canvas id="trend" role="img" aria-label="Infested plant counts by day for the control and robot fields" aria-describedby="comparison-caption">Move the day slider to read exact counts for each day.</canvas>
+            <ul class="legend trend-legend" aria-label="Chart legend"><li><span class="line control"></span> Control</li><li><span class="line treatment"></span> Robot field</li></ul>
           </section>
         </div>
       </div>
     </section>
     <footer>
-      <p>Field operations and follow-up scouting are illustrated with a fixed grid and example routes. The demo tracks site visits and inspection coverage.</p>
+      <p>This educational demo uses a smaller field and simplified, deterministic rules. It illustrates the paper’s paired comparison and uses the paper’s arrival days, pass intervals, and canopy contact window. Its counts are illustrative.</p>
     </footer>
   </main>
 </body>
