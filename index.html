@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A research companion and interactive crop scouting demonstration from the Peschel Research Group.">
+  <title>Ground Robots in Agricultural Row Crops | Peschel Research Group</title>
+  <link rel="stylesheet" href="style.css">
+  <script src="demo.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="#overview">Peschel Research Group</a>
+    <a href="https://github.com/peschelgroup/ground-robot-insect-transport">GitHub repository</a>
+  </header>
+  <main id="overview">
+    <section class="intro" aria-labelledby="title">
+      <p class="label">Research companion</p>
+      <h1 id="title">On the Transport of Insects by Ground Robots in Agricultural Row Crops</h1>
+      <p class="byline">Maynard Ceballos Feliz and Joshua M. Peschel · Iowa State University</p>
+      <p>The manuscript examines an overlooked question in crop monitoring. When a ground robot moves through crop rows, could plant contact affect where insects are found? The study considers what that possibility means for field scouting and interpretation of robot-collected observations.</p>
+    </section>
+    <section aria-labelledby="demo-heading">
+      <div class="section-heading">
+        <h2 id="demo-heading">Interactive field scouting demo</h2>
+        <p>Walk through a set of simulated robot visits and compare how targeted and evenly spaced follow-up inspections cover the same field. The locations and visits are illustrative and do not represent manuscript results.</p>
+      </div>
+      <div class="workspace">
+        <aside class="controls" aria-label="Demo controls">
+          <div class="panel-title"><h3>Inspection settings</h3><button id="reset" type="button" class="secondary">Reset</button></div>
+          <label for="route">Robot route</label>
+          <select id="route">
+            <option value="interior">Interior rows</option>
+            <option value="edge">Edge rows</option>
+            <option value="alternating">Alternating rows</option>
+          </select>
+          <label for="budget">Follow-up inspections <output id="budget-value" for="budget">8</output></label>
+          <input id="budget" type="range" min="4" max="16" value="8">
+          <fieldset>
+            <legend>Inspection locations</legend>
+            <label><input name="plan" type="radio" value="targeted" checked> Robot-visited locations first</label>
+            <label><input name="plan" type="radio" value="even"> Evenly spaced across the field</label>
+          </fieldset>
+          <p class="help" id="plan-description"></p>
+        </aside>
+        <div class="results">
+          <section class="scene" aria-labelledby="scene-title">
+            <div class="panel-title"><h3 id="scene-title">Field map</h3><output id="step-label" for="step"></output></div>
+            <canvas id="field" role="img" aria-label="Field map showing robot visits and follow-up inspection locations" aria-describedby="field-summary">The current field coverage is listed below the map.</canvas>
+            <div class="playback">
+              <button id="play" type="button">Play</button>
+              <input id="step" type="range" min="0" value="0" aria-label="Robot route progress">
+              <label for="speed">Speed</label>
+              <select id="speed"><option value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select>
+            </div>
+            <ul class="legend">
+              <li><span class="key visited"></span> Robot visited</li>
+              <li><span class="key inspection"></span> Planned inspection</li>
+              <li><span class="key overlap"></span> Visited and inspected</li>
+            </ul>
+          </section>
+          <section class="coverage" aria-labelledby="coverage-title">
+            <h3 id="coverage-title">Coverage at this step</h3>
+            <dl id="field-summary">
+              <div><dt>Robot-visited locations</dt><dd id="visited-count">0</dd></div>
+              <div><dt>Visited locations with an inspection</dt><dd id="overlap-count">0</dd></div>
+              <div><dt>Inspection locations outside the route so far</dt><dd id="outside-count">8</dd></div>
+            </dl>
+            <p id="completed" class="visually-hidden" role="status"></p>
+          </section>
+        </div>
+      </div>
+    </section>
+    <footer>
+      <p>Field operations and follow-up scouting are illustrated with a fixed grid and example routes. The demo tracks site visits and inspection coverage.</p>
+    </footer>
+  </main>
+</body>
+</html>
