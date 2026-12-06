@@ -116,38 +116,64 @@ function canvasSurface(canvas) {
   return { ctx, width, height };
 }
 
+function drawRobotRoute(ctx, width, xStep, yStep, size) {
+  const left = xStep / 2;
+  const right = width - left;
+  const vertices = [];
+  for (let row = 0; row < ROWS; row++) {
+    const aisle = (row + 1.5) * yStep;
+    const [start, end] = row % 2 === 0 ? [left, right] : [right, left];
+    vertices.push([start, aisle], [end, aisle]);
+  }
+
+  let remaining = passProgress * (ROWS * (right - left) + (ROWS - 1) * yStep);
+  let [x, y] = vertices[0];
+  let heading = 0;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  for (const [nextX, nextY] of vertices.slice(1)) {
+    const dx = nextX - x;
+    const dy = nextY - y;
+    const length = Math.hypot(dx, dy);
+    const distance = Math.min(remaining, length);
+    x += dx * distance / length;
+    y += dy * distance / length;
+    heading = Math.atan2(dy, dx);
+    ctx.lineTo(x, y);
+    if (remaining <= length) break;
+    remaining -= length;
+  }
+  ctx.strokeStyle = "#477d9d";
+  ctx.lineWidth = Math.max(1.1, size * 0.1);
+  ctx.lineJoin = "round";
+  ctx.stroke();
+
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(heading);
+  ctx.fillStyle = "#173a54";
+  ctx.fillRect(-size * 0.29, -size * 0.13, size * 0.58, size * 0.26);
+  ctx.restore();
+}
+
 function drawField(canvas, population, path, marks) {
   const surface = canvasSurface(canvas);
   if (!surface) return;
   const { ctx, width, height } = surface;
-  const xStep = width / (COLS + 1);
+  const xStep = width / (COLS + 2);
   const yStep = height / (ROWS + 1);
   const size = Math.min(xStep, yStep);
-  const point = i => [xStep * (i % COLS + 1), yStep * (Math.floor(i / COLS) + 1)];
+  const point = i => [xStep * (i % COLS + 1.5), yStep * (Math.floor(i / COLS) + 1)];
   ctx.fillStyle = "#f2eee1";
   ctx.fillRect(0, 0, width, height);
   ctx.fillStyle = "#ded4b7";
-  for (let row = 1; row <= ROWS; row++) ctx.fillRect(xStep / 2, row * yStep - size * 0.22, width - xStep, size * 0.44);
-  if (path) {
-    const last = Math.floor((SIZE - 1) * passProgress);
-    ctx.beginPath();
-    for (let pos = 0; pos <= last; pos++) {
-      const [x, y] = point(route[pos]);
-      if (pos === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.strokeStyle = "#477d9d";
-    ctx.lineWidth = Math.max(1.1, size * 0.1);
-    ctx.stroke();
-    const [x, y] = point(route[last]);
-    ctx.fillStyle = "#173a54";
-    ctx.fillRect(x - size * 0.43, y - size * 0.43, size * 0.86, size * 0.86);
-  }
+  for (let row = 1; row <= ROWS; row++) ctx.fillRect(xStep, row * yStep - size * 0.22, width - 2 * xStep, size * 0.44);
+  if (path) drawRobotRoute(ctx, width, xStep, yStep, size);
   population.forEach((count, i) => {
     const level = count < 1 ? 0 : count < 25 ? 1 : count < 150 ? 2 : 3;
     const [x, y] = point(i);
     ctx.beginPath();
-    ctx.arc(x, y, size * [0.13, 0.23, 0.31, 0.39][level], 0, Math.PI * 2);
+    ctx.arc(x, y, size * [0.13, 0.21, 0.27, 0.33][level], 0, Math.PI * 2);
     ctx.fillStyle = shade[level];
     ctx.fill();
     if (marks?.[i] && passProgress >= 1) {
