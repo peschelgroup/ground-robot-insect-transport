@@ -178,55 +178,68 @@ class FieldCanvas:
 
         self.canvas = tk.Canvas(
             frame,
-            width=cols * cs,
-            height=rows * cs,
-            bg="white"
+            width=(cols + 2) * cs,
+            height=rows * cs + cs // 2,
+            bg="#f2eee1"
         )
         self.canvas.pack()
 
         self.stat_var = tk.StringVar(value="Infected: 0 | Total insects: 0")
         ttk.Label(frame, textvariable=self.stat_var).pack()
 
-        # Build grid
-        self.rects = []
+        self.plants = []
+        radius = cs * 0.24
         for r in range(rows):
+            y = (r + 0.5) * cs
+            self.canvas.create_rectangle(
+                cs, y - radius, (cols + 1) * cs, y + radius,
+                outline="", fill="#ded4b7"
+            )
             row = []
             for c in range(cols):
-                rect = self.canvas.create_rectangle(
-                    c * cs, r * cs,
-                    (c + 1) * cs, (r + 1) * cs,
-                    outline="gray" if cs >= 6 else "", fill="white"
-                )
-                row.append(rect)
-            self.rects.append(row)
+                x = (c + 1.5) * cs
+                row.append(self.canvas.create_oval(
+                    x - radius, y - radius, x + radius, y + radius,
+                    outline="gray" if cs >= 6 else "", fill=DAMAGE_COLORS[0]
+                ))
+            self.plants.append(row)
 
-        # Robot indicator (only used by robot field)
-        # (at least 6 px wide so it stays visible when cells are small)
-        self.ind_r = max(cs / 2.0 - 2, 3)
-        self.indicator = self.canvas.create_oval(
-            cs / 2.0 - self.ind_r, cs / 2.0 - self.ind_r,
-            cs / 2.0 + self.ind_r, cs / 2.0 + self.ind_r,
-            fill="blue", outline="", state="hidden"
+        # Draw each pass in an aisle and connect the aisles beyond the row ends.
+        left, right = 0.5 * cs, (cols + 1.5) * cs
+        route = []
+        for r in range(rows):
+            y = (r + 1) * cs
+            start, end = (left, right) if r % 2 == 0 else (right, left)
+            route.extend((start, y, end, y))
+        self.route = self.canvas.create_line(
+            *route, fill="#477d9d", state="hidden"
         )
+        self.indicator = self.canvas.create_rectangle(
+            0, 0, 0, 0, fill="#173a54", outline="", state="hidden"
+        )
+        self.update_indicator(0, 0)
 
     def show_indicator(self):
+        self.canvas.itemconfig(self.route, state="normal")
         self.canvas.itemconfig(self.indicator, state="normal")
 
     def update_indicator(self, col, row):
         cs = self.cell_size
-        cx, cy, rad = col * cs + cs / 2.0, row * cs + cs / 2.0, self.ind_r
-        self.canvas.coords(self.indicator, cx - rad, cy - rad, cx + rad, cy + rad)
-        self.canvas.tag_raise(self.indicator)
+        cx, cy = (col + 1.5) * cs, (row + 1) * cs
+        half_width = cs * 0.34
+        half_height = max(0.5, cs * 0.17)
+        self.canvas.coords(self.indicator, cx - half_width, cy - half_height,
+                           cx + half_width, cy + half_height)
 
     def color_cell(self, col, row, color):
-        self.canvas.itemconfig(self.rects[row][col], fill=color)
+        self.canvas.itemconfig(self.plants[row][col], fill=color)
 
     def refresh_all(self, infestations):
         """Redraw every cell according to damage scale."""
         for r in range(self.rows):
             for c in range(self.cols):
                 n = infestations.get((c, r), 0)
-                self.canvas.itemconfig(self.rects[r][c], fill=damage_color(n))
+                self.color_cell(c, r, damage_color(n))
 
     def update_stats(self, infestations):
         infected = sum(1 for v in infestations.values() if v > 0)
