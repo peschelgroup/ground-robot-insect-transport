@@ -205,7 +205,7 @@ class FieldCanvas:
             self.plants.append(row)
 
         # Draw each pass in an aisle and connect the aisles beyond the row ends.
-        left, right = 0.5 * cs, (cols + 1.5) * cs
+        self.row_ends = left, right = 0.5 * cs, (cols + 1.5) * cs
         route = []
         for r in range(rows):
             y = (r + 1) * cs
@@ -217,19 +217,57 @@ class FieldCanvas:
         self.indicator = self.canvas.create_rectangle(
             0, 0, 0, 0, fill="#173a54", outline="", state="hidden"
         )
+        self.turn_frame = None
+        self.canvas.bind("<Destroy>", self._cancel_turn)
         self.update_indicator(0, 0)
 
     def show_indicator(self):
         self.canvas.itemconfig(self.route, state="normal")
         self.canvas.itemconfig(self.indicator, state="normal")
 
-    def update_indicator(self, col, row):
+    def update_indicator(self, col, row, step_ms=0):
+        self._cancel_turn()
         cs = self.cell_size
         cx, cy = (col + 1.5) * cs, (row + 1) * cs
+        self._draw_indicator(cx, cy)
+
+        last_col = self.cols - 1 if row % 2 == 0 else 0
+        if col == last_col and row < self.rows - 1 and step_ms >= 48:
+            edge = self.row_ends[1 - row % 2]
+            self._animate_turn(cx, cy, edge, step_ms)
+
+    def _draw_indicator(self, cx, cy, vertical=False):
+        cs = self.cell_size
         half_width = cs * 0.34
         half_height = max(0.5, cs * 0.17)
+        if vertical:
+            half_width, half_height = half_height, half_width
         self.canvas.coords(self.indicator, cx - half_width, cy - half_height,
                            cx + half_width, cy + half_height)
+
+    def _cancel_turn(self, _event=None):
+        if self.turn_frame is not None:
+            self.canvas.after_cancel(self.turn_frame)
+            self.turn_frame = None
+
+    def _animate_turn(self, x, y, edge, step_ms):
+        # Fit the display frames inside the existing interval between encounters.
+        frame_ms = max(8, step_ms // 18)
+        cs = self.cell_size
+
+        def draw_frame(elapsed):
+            self.turn_frame = None
+            progress = 3 * elapsed / step_ms
+            if progress < 1:
+                self._draw_indicator(x + (edge - x) * progress, y)
+            elif progress < 2:
+                self._draw_indicator(edge, y + cs * (progress - 1), vertical=True)
+            else:
+                self._draw_indicator(edge + (x - edge) * (progress - 2), y + cs)
+            if elapsed + frame_ms < step_ms:
+                self.turn_frame = self.canvas.after(frame_ms, draw_frame, elapsed + frame_ms)
+
+        self.turn_frame = self.canvas.after(frame_ms, draw_frame, frame_ms)
 
     def color_cell(self, col, row, color):
         self.canvas.itemconfig(self.plants[row][col], fill=color)
@@ -812,7 +850,7 @@ class FieldSimulation:
         if not self.running:
             return
 
-        self.robot_fc.update_indicator(self.col, self.row)
+        self.robot_fc.update_indicator(self.col, self.row, self.speed)
 
         pos = (self.col, self.row)
 
